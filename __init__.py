@@ -49,6 +49,7 @@ CONF_AWAY_FIXED = "away_fixed"
 CONF_STALE_DURATION = "sensor_stale_duration"
 CONF_ADJUSTMENT_RATE = "adjustment_rate"
 CONF_BOOST_DURATION = "boost_duration"
+CONF_ACTIVATION_THRESHOLD = "activation_threshold"
 
 
 DEFAULT_TOLERANCE = 3
@@ -80,6 +81,9 @@ LAZY_HYGROSTAT_SCHEMA = vol.Schema(
         vol.Optional(CONF_UNIQUE_ID): cv.string,
         vol.Optional(CONF_ADJUSTMENT_RATE, default=DEFAULT_ADJUSTMENT_RATE): vol.Coerce(float),
         vol.Optional(CONF_BOOST_DURATION, default=DEFAULT_BOOST_DURATION): vol.Coerce(int),
+        vol.Optional(CONF_ACTIVATION_THRESHOLD): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=100)
+        ),
     }
 )
 

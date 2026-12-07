@@ -18,6 +18,7 @@ from homeassistant.helpers.schema_config_entry_flow import (
 )
 
 from . import (
+    CONF_ACTIVATION_THRESHOLD,
     CONF_DEVICE_CLASS,
     CONF_DRY_TOLERANCE,
     CONF_HUMIDIFIER,
@@ -95,6 +96,15 @@ OPTIONS_SCHEMA = {
             max=3600,
             step=1,
             unit_of_measurement="seconds",
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    ),
+    vol.Optional(CONF_ACTIVATION_THRESHOLD): selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=0,
+            max=100,
+            step=0.5,
+            unit_of_measurement=PERCENTAGE,
             mode=selector.NumberSelectorMode.BOX,
         )
     ),

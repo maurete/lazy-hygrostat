@@ -56,6 +56,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
 
 from . import (
+    CONF_ACTIVATION_THRESHOLD,
     CONF_ADJUSTMENT_RATE,
     CONF_AWAY_FIXED,
     CONF_AWAY_HUMIDITY,
@@ -80,6 +81,7 @@ from . import (
 _LOGGER = logging.getLogger(__name__)
 
 ATTR_SAVED_HUMIDITY = "saved_humidity"
+ATTR_ACTIVATION_THRESHOLD = "activation_threshold"
 
 PLATFORM_SCHEMA = HUMIDIFIER_PLATFORM_SCHEMA.extend(
     LAZY_HYGROSTAT_SCHEMA.schema)
@@ -149,6 +151,7 @@ async def _async_setup_config(
     adjustment_rate: float = config.get(
         CONF_ADJUSTMENT_RATE, DEFAULT_ADJUSTMENT_RATE)
     boost_duration = config.get(CONF_BOOST_DURATION, DEFAULT_BOOST_DURATION)
+    activation_threshold: float | None = config.get(CONF_ACTIVATION_THRESHOLD)
 
     async_add_entities(
         [
@@ -172,6 +175,7 @@ async def _async_setup_config(
                 unique_id,
                 adjustment_rate,
                 boost_duration,
+                activation_threshold,
             )
         ]
     )
@@ -210,6 +214,7 @@ class GenericHygrostat(HumidifierEntity, RestoreEntity):
         unique_id: str | None,
         adjustment_rate: float = 0.0,
         boost_duration: int = DEFAULT_BOOST_DURATION,
+        activation_threshold: float | None = None,
     ) -> None:
         """Initialize the hygrostat."""
         self._name = name
@@ -246,6 +251,7 @@ class GenericHygrostat(HumidifierEntity, RestoreEntity):
         self._boost_duration = boost_duration
         self._boost_task: asyncio.Task | None = None
         self._boost_active = False
+        self._activation_threshold = activation_threshold
 
     async def async_added_to_hass(self) -> None:
         """Run when entity about to be added."""
@@ -340,9 +346,12 @@ class GenericHygrostat(HumidifierEntity, RestoreEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         """Return the optional state attributes."""
+        attrs: dict[str, Any] = {}
         if self._saved_target_humidity:
-            return {ATTR_SAVED_HUMIDITY: self._saved_target_humidity}
-        return None
+            attrs[ATTR_SAVED_HUMIDITY] = self._saved_target_humidity
+        if self._activation_threshold is not None:
+            attrs[ATTR_ACTIVATION_THRESHOLD] = self._activation_threshold
+        return attrs or None
 
     @property
     def name(self) -> str:
@@ -578,14 +587,34 @@ class GenericHygrostat(HumidifierEntity, RestoreEntity):
                     # The time argument is passed only in keep-alive case
                     await self._async_device_turn_on()
             elif (
-                self._device_class == HumidifierDeviceClass.HUMIDIFIER and too_dry
-            ) or (self._device_class == HumidifierDeviceClass.DEHUMIDIFIER and too_wet):
+                (self._device_class == HumidifierDeviceClass.HUMIDIFIER and too_dry)
+                or (
+                    self._device_class == HumidifierDeviceClass.DEHUMIDIFIER
+                    and too_wet
+                )
+            ) and self._activation_allowed:
                 _LOGGER.debug("Turning on humidifier %s",
                               self._switch_entity_id)
                 await self._async_device_turn_on()
             elif time is not None:
                 # The time argument is passed only in keep-alive case
                 await self._async_device_turn_off()
+
+    @property
+    def _activation_allowed(self) -> bool:
+        """Return True if the current humidity is past the activation threshold.
+
+        In dehumidifier mode the threshold is a minimum: the device is only
+        turned on when the humidity is at or above it. In humidifier mode it is
+        a maximum: the device is only turned on when the humidity is at or
+        below it. The threshold only gates turning on; turning off is still
+        governed by the target humidity and tolerances.
+        """
+        if self._activation_threshold is None or self._cur_humidity is None:
+            return True
+        if self._device_class == HumidifierDeviceClass.DEHUMIDIFIER:
+            return self._cur_humidity >= self._activation_threshold
+        return self._cur_humidity <= self._activation_threshold
 
     @property
     def _is_device_active(self) -> bool:
