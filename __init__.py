@@ -26,9 +26,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_NAME, CONF_UNIQUE_ID, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv, discovery
-from homeassistant.helpers.device import (
-    async_remove_stale_devices_links_keep_entity_device,
-)
+from homeassistant.helpers.device import async_entity_id_to_device_id
+from homeassistant.helpers.helper_integration import async_remove_helper_devices
 from homeassistant.helpers.typing import ConfigType
 
 DOMAIN = "lazy_hygrostat"
@@ -111,10 +110,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up from a config entry."""
 
-    async_remove_stale_devices_links_keep_entity_device(
+    # Remove any device this helper owns other than the switch's device, and
+    # link the helper's entities to the switch's device.
+    async_remove_helper_devices(
         hass,
-        entry.entry_id,
-        entry.options[CONF_HUMIDIFIER],
+        helper_config_entry_id=entry.entry_id,
+        source_device_id=async_entity_id_to_device_id(
+            hass, entry.options[CONF_HUMIDIFIER]
+        ),
+        remove_all_devices=True,
     )
 
     await hass.config_entries.async_forward_entry_setups(entry, (Platform.HUMIDIFIER,))

@@ -5,7 +5,7 @@
   "requirements": [],
   "dependencies": [],
   "codeowners": ["@maurete"],
-  "version": "1.1.1",
+  "version": "1.1.2",
   "quality_scale": "internal",
   "config_flow": true
 }
